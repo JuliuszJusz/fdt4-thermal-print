@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FDT4-0 / FDT4-1 Thermal Print Studio</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">FDT4</div>
+      <div>
+        <h1>Thermal Print Studio</h1>
+        <p class="subtitle">FDT4-0 / FDT4-1 • 384 px (203 DPI) • ESC/POS Bluetooth SPP</p>
+      </div>
+    </div>
+
+    <div class="printer-controls">
+      <label class="inline-field">
+        <span>Port COM:</span>
+        <select id="portSelect"></select>
+      </label>
+      <button id="refreshPortsBtn" class="btn btn-secondary" title="Odśwież listę portów">Odśwież</button>
+      <button id="statusBtn" class="btn btn-secondary">Sprawdź status</button>
+      <label class="inline-field" title="Wysuw papieru po wydruku">
+        <span>Wysuw:</span>
+        <input id="feedInput" type="number" min="0" max="15" value="4" style="width: 56px;" />
+      </label>
+      <button id="testPrintBtn" class="btn btn-secondary">Drukuj test</button>
+    </div>
+  </header>
+
+  <div id="toastArea" class="toast-area"></div>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="schedule">Harmonogram Suplementów / Leków</button>
+    <button class="tab-btn" data-tab="poster">Zdjęcia i Panoramy (Multi-Strip)</button>
+    <button class="tab-btn" data-tab="notes">Notatki tekstowe</button>
+    <button class="tab-btn" data-tab="diagnostics">Diagnostyka i Kalibracja</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: SCHEDULE -->
+    <section id="tab-schedule" class="tab-panel active">
+      <div class="split-layout">
+        <div class="editor-col">
+          <div class="card toolbar-card">
+            <div class="toolbar-row">
+              <button id="loadExampleBtn" class="btn btn-secondary">Wczytaj przykład</button>
+              <button id="newBlankBtn" class="btn btn-secondary">Nowy pusty</button>
+              <button id="importJsonBtn" class="btn btn-secondary">Importuj JSON</button>
+              <button id="exportJsonBtn" class="btn btn-secondary">Eksportuj JSON</button>
+              <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Nagłówek i uwagi</h2>
+            <div class="grid-2">
+              <label class="field">
+                <span>Tytuł główny</span>
+                <input id="schedTitle" type="text" placeholder="SUPLEMENTACJA" />
+              </label>
+              <label class="field">
+                <span>Podtytuł</span>
+                <input id="schedSubtitle" type="text" placeholder="HARMONOGRAM TYGODNIOWY" />
+              </label>
+            </div>
+            <label class="field">
+              <span>Etykieta tygodnia</span>
+              <input id="schedWeek" type="text" placeholder="Tydzień: _______ - _______" />
+            </label>
+            <div class="grid-2">
+              <label class="field">
+                <span>Nagłówek uwagi</span>
+                <input id="schedNotesTitle" type="text" placeholder="UWAGA (leki):" />
+              </label>
+              <label class="field checkbox-field">
+                <input id="schedIncludePacking" type="checkbox" checked />
+                <span>Dołącz listę pakowania na dole wydruku</span>
+              </label>
+            </div>
+            <label class="field">
+              <span>Treść uwagi</span>
+              <textarea id="schedNotesBody" rows="2" placeholder="Np. zachowaj 2h odstępu od leków..."></textarea>
+            </label>
+          </div>
+
+          <div class="sections-header">
+            <h2>Sekcje i pozycje</h2>
+            <button id="addSectionBtn" class="btn btn-primary">+ Dodaj sekcję</button>
+          </div>
+          <div id="sectionsContainer"></div>
+        </div>
+
+        <div class="preview-col">
+          <div class="card">
+            <div class="card-head">
+              <h2>Pakowanie na tydzień</h2>
+              <button id="printPackingBtn" class="btn btn-secondary btn-sm">Drukuj samą listę</button>
+            </div>
+            <p class="hint">Automatyczne podsumowanie ilości potrzebnych na cały tydzień (zalecane oraz opcjonalne).</p>
+            <div id="packingSummaryList" class="packing-list"></div>
+          </div>
+
+          <div class="card sticky-preview">
+            <div class="card-head">
+              <div>
+                <h2>Podgląd termiczny</h2>
+                <span id="schedMeta" class="hint">384 px • — cm</span>
+              </div>
+              <div class="btn-group">
+                <button id="downloadSchedPngBtn" class="btn btn-secondary btn-sm">Pobierz PNG</button>
+                <button id="printSchedBtn" class="btn btn-primary btn-sm">Drukuj na FDT4-0</button>
+              </div>
+            </div>
+            <div class="thermal-paper-wrap">
+              <img id="schedPreviewImg" class="thermal-img" alt="Podgląd harmonogramu" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: POSTER / PANORAMA -->
+    <section id="tab-poster" class="tab-panel">
+      <div class="split-layout">
+        <div class="editor-col">
+          <div class="card">
+            <h2>1. Wybierz zdjęcie lub panoramę</h2>
+            <div id="dropZone" class="drop-zone">
+              <p>Przeciągnij obraz tutaj lub kliknij, aby wybrać plik (JPG, PNG, WEBP, BMP)</p>
+              <input id="posterFileInput" type="file" accept="image/*" hidden />
+            </div>
+            <p id="posterFileInfo" class="hint" style="margin-top: 8px;"></p>
+          </div>
+
+          <div class="card">
+            <h2>2. Ustawienia druku i podziału</h2>
+            <div class="grid-2">
+              <label class="field">
+                <span>Liczba pasków (szerokość = N × 48 mm)</span>
+                <input id="posterStrips" type="number" min="1" max="12" value="3" />
+              </label>
+              <label class="field">
+                <span>Obrót obrazu</span>
+                <select id="posterRotate">
+                  <option value="0">0° (bez obrotu)</option>
+                  <option value="90" selected>90° (pozioma panorama)</option>
+                  <option value="180">180°</option>
+                  <option value="270">270°</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="grid-2">
+              <label class="field">
+                <span>Algorytm ditheringu</span>
+                <select id="posterDither">
+                  <option value="atkinson" selected>Atkinson (najlepszy do zdjęć)</option>
+                  <option value="floyd">Floyd-Steinberg</option>
+                  <option value="none">Brak (czysty 1-bit / grafika)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Gamma (jasność półtonów): <strong id="gammaVal">1.25</strong></span>
+                <input id="posterGamma" type="range" min="0.7" max="2.0" step="0.05" value="1.25" />
+              </label>
+            </div>
+
+            <div class="checkbox-grid">
+              <label class="checkbox-field">
+                <input id="posterSharpen" type="checkbox" checked />
+                <span>Wyostrzanie (UnsharpMask)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="posterAutocontrast" type="checkbox" checked />
+                <span>Auto-kontrast</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="posterMarkers" type="checkbox" checked />
+                <span>Znaczniki wyrównania w rogach</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="posterCutLabels" type="checkbox" checked />
+                <span>Linia cięcia i numer paska</span>
+              </label>
+            </div>
+
+            <div class="grid-2" style="margin-top: 12px;">
+              <label class="field">
+                <span>Zacznij druk od paska nr</span>
+                <input id="posterStartStrip" type="number" min="1" max="12" value="1" />
+              </label>
+              <div class="field" style="justify-content: flex-end;">
+                <button id="renderPosterBtn" class="btn btn-secondary">Przelicz podgląd</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-col">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Podgląd pasków</h2>
+                <span id="posterMeta" class="hint">Wgraj obraz, aby zobaczyć paski</span>
+              </div>
+              <div class="btn-group">
+                <button id="downloadStripsBtn" class="btn btn-secondary btn-sm" disabled>Pobierz paski PNG</button>
+                <button id="printPosterBtn" class="btn btn-primary btn-sm" disabled>Drukuj panoramę</button>
+              </div>
+            </div>
+            <div id="posterStripsGrid" class="strips-grid"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TEXT NOTES -->
+    <section id="tab-notes" class="tab-panel">
+      <div class="split-layout">
+        <div class="editor-col">
+          <div class="card">
+            <h2>Edytor notatki termicznej</h2>
+            <label class="field">
+              <span>Nagłówek (opcjonalnie)</span>
+              <input id="noteTitle" type="text" placeholder="Np. LISTA ZAKUPÓW / NOTATKA" value="NOTATKA" />
+            </label>
+            <label class="field">
+              <span>Treść notatki (linie zaczynające się od "[ ] " lub "- [ ] " tworzą checkboxy)</span>
+              <textarea id="noteBody" rows="9" placeholder="Wpisz treść...">[ ] Sprawdzić marginesy na rolce 51 mm
+[ ] Przetestować gradient krycia 0-100%
+- zwykła linia tekstu</textarea>
+            </label>
+            <div class="grid-2">
+              <label class="field">
+                <span>Rozmiar czcionki</span>
+                <select id="noteFontSize">
+                  <option value="14">Mała (14 px)</option>
+                  <option value="18" selected>Średnia (18 px)</option>
+                  <option value="22">Duża (22 px)</option>
+                  <option value="28">Bardzo duża (28 px)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Wyrównanie tekstu</span>
+                <select id="noteAlign">
+                  <option value="left" selected>Do lewej</option>
+                  <option value="center">Wyśrodkowane</option>
+                  <option value="right">Do prawej</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span>Ramka</span>
+                <select id="noteFrame">
+                  <option value="simple" selected>Pojedyncza</option>
+                  <option value="double">Podwójna</option>
+                  <option value="dashed">Przerywana</option>
+                  <option value="none">Brak ramki</option>
+                </select>
+              </label>
+              <div class="field" style="justify-content:center; gap:8px;">
+                <label class="checkbox-field">
+                  <input id="noteAutoCheckbox" type="checkbox" checked />
+                  <span>Zamieniaj [ ] na checkboxy</span>
+                </label>
+                <label class="checkbox-field">
+                  <input id="noteTimestamp" type="checkbox" checked />
+                  <span>Dodaj datę i godzinę</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-col">
+          <div class="card sticky-preview">
+            <div class="card-head">
+              <div>
+                <h2>Podgląd notatki</h2>
+                <span id="noteMeta" class="hint">384 px • — cm</span>
+              </div>
+              <div class="btn-group">
+                <button id="downloadNotePngBtn" class="btn btn-secondary btn-sm">Pobierz PNG</button>
+                <button id="printNoteBtn" class="btn btn-primary btn-sm">Drukuj notatkę</button>
+              </div>
+            </div>
+            <div class="thermal-paper-wrap">
+              <img id="notePreviewImg" class="thermal-img" alt="Podgląd notatki" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: DIAGNOSTICS & CALIBRATION -->
+    <section id="tab-diagnostics" class="tab-panel">
+      <div class="split-layout">
+        <div class="editor-col">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>1. Czujniki Bluetooth Classic SPP (ESC/POS)</h2>
+                <p class="hint">Odpytuje DLE EOT 1–4 (gotowość, klapka, błędy, rolka) oraz GS I (ID / firmware).</p>
+              </div>
+              <button id="runSppDiagBtn" class="btn btn-primary btn-sm">Skanuj SPP</button>
+            </div>
+            <div id="sppDiagBadges" class="packing-list" style="margin-bottom:10px;"></div>
+            <pre id="sppDiagRaw" class="diag-pre">Kliknij „Skanuj SPP”, aby odczytać czujniki z wybranego portu COM.</pre>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>2. Czujniki BLE (Bateria, Temperatura, Rolka)</h2>
+                <p class="hint">Skanuje FDT4-0 przez Bluetooth Low Energy (Battery Service 0x180F oraz ramki 0x51 0x78 cmd 0xA3/0xA8).</p>
+              </div>
+              <button id="runBleDiagBtn" class="btn btn-primary btn-sm">Skanuj BLE</button>
+            </div>
+            <pre id="bleDiagRaw" class="diag-pre">Kliknij „Skanuj BLE” (wymaga włączonej drukarki i pakietu bleak).</pre>
+          </div>
+
+          <div class="card">
+            <h2>3. Eksperymentalne parametry grzania (ESC 7)</h2>
+            <p class="hint">Opcjonalne wysłanie komendy ESC 7 przed wydrukami diagnostycznymi, aby sprawdzić czy firmware FDT4-0 reaguje na zmianę czasu grzania.</p>
+            <div class="grid-2" style="margin-top:8px;">
+              <label class="checkbox-field">
+                <input id="diagUseHeat" type="checkbox" />
+                <span>Wyślij ESC 7 (czas grzania): <strong id="diagHeatVal">80</strong></span>
+              </label>
+              <input id="diagHeatTime" type="range" min="20" max="220" step="5" value="80" />
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-col">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Linijka marginesów (0–384 px / 48 mm)</h2>
+                <p class="hint">Wydruk od lewej do prawej krawędzi głowicy na rolce 51 mm.</p>
+              </div>
+              <button id="printRulerBtn" class="btn btn-primary btn-sm">Drukuj linijkę</button>
+            </div>
+            <div class="thermal-paper-wrap" style="max-height:280px;">
+              <img id="rulerPreviewImg" class="thermal-img" alt="Linijka marginesów" />
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Gradient krycia (0% → 100%)</h2>
+                <p class="hint">Paski gęstości co 10%, płynny gradient oraz test ostrości 1/2/4 px.</p>
+              </div>
+              <button id="printGradientBtn" class="btn btn-primary btn-sm">Drukuj gradient</button>
+            </div>
+            <div class="thermal-paper-wrap" style="max-height:360px;">
+              <img id="gradientPreviewImg" class="thermal-img" alt="Gradient krycia" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,103 +1,81 @@
-# FDT4-0 / FDT4-1 Bluetooth Thermal Printer Toolkit (Windows + Python)
+# FDT4-0 / FDT4-1 Thermal Print Studio (Windows + Python)
 
-A lightweight Python toolkit for printing photos, multi-strip posters, and procedural graphics on **FDT4-0 / FDT4-1** mini Bluetooth thermal printers from Windows using **ESC/POS over Bluetooth Classic (SPP)**.
+[Polski](#polski) | [English](#english)
 
 ---
 
-## 1. Hardware & Windows Bluetooth Discovery
+## Polski
 
-- **Device identity:** Even when sold/labeled as **FDT4-1**, the printer pairs in Windows under the Bluetooth name **`FDT4-0`** and exposes both **Bluetooth Classic (SPP)** and **Bluetooth Low Energy (BLE)**.
-- **Virtual COM port:** Pairing `FDT4-0` in Windows automatically creates an outgoing `Standard Serial over Bluetooth link` virtual COM port (e.g., `COM6`).
-- **Why not `TiMini-Print`?** The open-source `Dejniel/TiMini-Print` Community CLI sees `FDT4-0` during `--scan -v`, but skips it (`no_supported_model`) because `FDT4-0` / WalkPrint-style models are not in its built-in Community catalog. Direct ESC/POS over the Windows Bluetooth SPP `COM` port works reliably without extra drivers.
+Lokalna aplikacja webowa w Pythonie do drukowania na kieszonkowych drukarkach termicznych **FDT4-0 / FDT4-1** w systemie Windows przez **ESC/POS (Bluetooth Classic SPP)**.
 
-### Finding Your COM Port on a New Windows PC
+### Funkcje
+- **Harmonogram suplementów i leków (`supplement_renderer.py`):**
+  - Edytor sekcji, pozycji, dawek, notatek oraz dni tygodnia (`zalecany` – pełna ramka, `opcjonalny` – ramka przerywana, `brak`).
+  - Automatyczne podsumowanie ilości do spakowania na cały tydzień (*Pakiet na tydzień*), z możliwością dołączenia na dole wydruku lub wydrukowania jako osobna lista.
+  - Eksport i import harmonogramu do pliku **JSON** oraz autozapis w przeglądarce (`localStorage`).
+- **Zdjęcia i wielopaskowe panoramy (`printer.py`):**
+  - Podział szerokich zdjęć/panoram na `1–12` pionowych pasków (`N × 384 px`).
+  - Obrót (`0°/90°/180°/270°`), dithering (`Atkinson`, `Floyd-Steinberg`, `1-bit`), kompensacja rozlewania punktów (`gamma`), `UnsharpMask`, `autocontrast`, znaczniki wyrównania w rogach i linie cięcia z numeracją pasków.
+  - Wznawianie druku od wybranego paska na jednym stałym połączeniu portu `COM`.
+- **Notatki tekstowe (`note_renderer.py`):**
+  - Wieloliniowe notatki z zawijaniem tekstu, wyborem czcionki, wyrównania, ramki, opcjonalną datą/godziną oraz automatyczną zamianą linii `[]` / `- []` / `[ ]` na checkboxy do odhaczania.
+- **Diagnostyka i kalibracja (`printer.py`):**
+  - Odczyt czujników ESC/POS przez SPP (`DLE EOT 1–4`, `GS I`) oraz skanowanie BLE (`bleak`).
+  - Wydruki testowe: bilet kalibracyjny, linijka szerokości/marginesów (`0–384 px`) oraz gradient krycia `0%–100%`.
 
-1. Pair the printer in **Windows Settings → Bluetooth & devices** (it will appear as `FDT4-0`).
-2. Run this PowerShell command to find the assigned outgoing `COM` port:
+### Szybki start
+1. Zainstaluj **Python 3.10+** oraz sparuj drukarkę `FDT4-0` w ustawieniach Bluetooth systemu Windows.
+2. Zainstaluj zależności:
    ```powershell
-   Get-CimInstance Win32_SerialPort | Select-Object DeviceID, Name, PNPDeviceID
+   pip install -r requirements.txt
    ```
-   Look for `Standard Serial over Bluetooth link (COMx)` whose `PNPDeviceID` contains your printer's Bluetooth MAC address (without colons, e.g., `26000104056A`).
-3. Alternatively, open **Device Manager → Ports (COM & LPT)**.
+3. Uruchom aplikację (otworzy `http://127.0.0.1:8765` w przeglądarce):
+   ```powershell
+   python app.py
+   ```
+   Możesz też użyć skrótu `start_app.bat`.
+
+### Wykrywanie portu COM i specyfika sprzętu
+- Po sparowaniu `FDT4-0` Windows tworzy wirtualny port `Standard Serial over Bluetooth link (COMx)`. Aplikacja automatycznie wyróżnia wychodzący port Bluetooth (możesz też sprawdzić go w PowerShellu: `Get-CimInstance Win32_SerialPort | Select-Object DeviceID, Name, PNPDeviceID`).
+- **Szerokość zadruku:** `384 px` (`48 bajtów/wiersz`). Na rolce `51 mm` realny obszar zadruku wynosi ok. `41 mm` (fizyczne marginesy ok. `5 mm` z każdej strony).
+- **Wysuw papieru:** `FDT4-0` ignoruje standardowe `ESC d n`, dlatego wysuw realizowany jest pustymi wierszami rastra `GS v 0`.
+- **Stabilność Bluetooth SPP:** podział na pasy `BAND_HEIGHT = 48`, paczki `CHUNK_BYTES = 256` (`0.01 s` opóźnienia) oraz stały uchwyt portu szeregowego między paskami panoramy zapobiegają przepełnieniu bufora i błędom ponownego otwarcia `COMx`.
 
 ---
 
-## 2. Verified ESC/POS Protocol & Printer Quirks
+## English
 
-Tested directly against `FDT4-0` over Bluetooth SPP (`9600` baud, 8N1):
+A local Python web application for printing on **FDT4-0 / FDT4-1** mini Bluetooth thermal printers on Windows using **ESC/POS over Bluetooth Classic (SPP)**.
 
-| Feature | Command / Spec | Notes |
-| --- | --- | --- |
-| **Print width** | `384 px` (`48 bytes/row`) | ~48 mm printable width at **203 DPI** (8 dots/mm) |
-| **Initialize** | `ESC @` (`0x1B 0x40`) | Sent at the start of each job |
-| **Printer status** | `DLE EOT 1` (`0x10 0x04 0x01`) | Returns `0x1E` when ready |
-| **Paper sensor** | `DLE EOT 4` (`0x10 0x04 0x04`) | Returns `0x12` when paper is loaded |
-| **Raster graphics** | `GS v 0` (`0x1D 0x76 0x30 0x00 xL xH yL yH ...`) | 1-bit packed bitmap; bit `1` = black (burn), bit `0` = white |
-| **Bottom tear margin** | **Blank `GS v 0` white rows** | **Quirk:** `FDT4-0` ignores standalone `ESC d n` (`0x1B 0x64 n`) for paper feed. Sending `0x00` raster rows advances the paper reliably (`24 rows` ≈ `3 mm` per feed unit; `DEFAULT_FEED = 4` → `96` rows ≈ `1.2 cm`). |
+### Features
+- **Supplement & Medication Schedule (`supplement_renderer.py`):**
+  - Interactive editor for sections, items, doses, notes, and weekday states (`required` solid box, `optional` dashed box, `off`).
+  - Automatic weekly packing summary (*Pakiet na tydzień*) that can be appended to the schedule or printed as a standalone checklist.
+  - **JSON Export / Import** and browser `localStorage` auto-save for easy sharing.
+- **Photos & Multi-Strip Panoramas (`printer.py`):**
+  - Slices wide images into `1–12` vertical strips (`N × 384 px`).
+  - Rotation (`0°/90°/180°/270°`), dithering (`Atkinson`, `Floyd-Steinberg`, `none`), thermal dot-gain gamma, `UnsharpMask`, `autocontrast`, corner alignment ticks, and cut labels.
+  - Resumable strip printing over a single persistent `COM` serial handle.
+- **Text Notes (`note_renderer.py`):**
+  - Multi-line wrapped text notes with selectable font sizes, alignment, frame styles, optional timestamp, and automatic `[]` / `- []` / `[ ]` printable checkboxes.
+- **Diagnostics & Calibration (`printer.py`):**
+  - ESC/POS SPP sensor probing (`DLE EOT 1–4`, `GS I`) and BLE scanning (`bleak`).
+  - Calibration prints: test ticket, edge-to-edge `0–384 px` margin ruler, and `0%–100%` coverage gradient.
 
----
+### Quick Start
+1. Install **Python 3.10+** and pair `FDT4-0` in Windows Bluetooth settings.
+2. Install dependencies:
+   ```powershell
+   pip install -r requirements.txt
+   ```
+3. Start the web server (opens `http://127.0.0.1:8765`):
+   ```powershell
+   python app.py
+   ```
+   Or double-click `start_app.bat`.
 
-## 3. Communication & Print Optimization
-
-### Bluetooth SPP Stability
-- **Band splitting (`BAND_HEIGHT = 48` rows):** Sending large bitmaps in a single `GS v 0` payload can overflow the printer's small internal RAM buffer. Splitting into 48-row bands keeps memory usage tiny.
-- **Chunked writes (`CHUNK_BYTES = 256`, `chunk_delay = 0.01 s`):** Prevents Bluetooth SPP buffer drops during long continuous prints (verified up to `384 × 12000 px` / `1.5 m`).
-- **Generous write timeout (`write_timeout = 15 s`):** Thermal heads pause briefly to cool during long jobs; a 15 s timeout avoids spurious write errors.
-- **Persistent serial handle for multi-strip posters:** Closing and immediately reopening `COMx` on Windows Bluetooth SPP triggers `OSError(22, 'The device is not connected.', 1167)`. Keeping a single `serial.Serial` connection open with a `2.0 s` pause between strips prevents both port-reopen errors and premature `ESC @` truncation of the previous strip.
-
-### Image Quality Optimization (203 DPI, 1-bit)
-- **Atkinson dithering (`--dither atkinson`, default):** Preserves highlights and midtones much better on thermal paper than thresholding or heavier error diffusion.
-- **Thermal dot-gain compensation (`--gamma 1.25`, default):** Heated dots spread slightly on thermal paper; raising gamma to `1.25` brightens midtones so shadows do not crush into solid black blobs.
-- **Pre-sharpening & contrast:** `UnsharpMask(radius=1.5, percent=135, threshold=2)` + `autocontrast(cutoff=1)` keep fine textures crisp.
-- **Pure 1-bit line art / text:** Disable photo enhancements with `--no-dither --no-sharpen --no-autocontrast --gamma 1.0`.
-- **Multi-strip poster scaling (`--strips N`):** Scales the image to `N × 384 px` width so complex photos get `N×` more physical dots across the image. Use `--rotate` for landscape photos so fewer seams are needed.
-
----
-
-## 4. Quick Start on a New Computer
-
-### Requirements
-- Python 3.10+
-- Install dependencies:
-  ```powershell
-  pip install -r requirements.txt
-  ```
-
-### Common Commands
-Replace `COM6` with your assigned Bluetooth port if different (or edit `DEFAULT_PORT` in `poster_print.py`):
-
-- **Calibration & test ticket:**
-  ```powershell
-  python poster_print.py --port COM6 --test
-  ```
-- **Print a photo as a 3-strip landscape poster (with alignment ticks & cut labels):**
-  ```powershell
-  python poster_print.py --port COM6 photo.jpg --strips 3 --rotate --markers --cut-labels --no-pause
-  ```
-- **Preview sliced strips as PNGs without printing:**
-  ```powershell
-  python poster_print.py photo.jpg --strips 3 --rotate --markers --cut-labels --preview preview_out
-  ```
-- **Resume a continuous poster print from strip 2:**
-  ```powershell
-  python poster_print.py --port COM6 photo.jpg --strips 3 --rotate --markers --cut-labels --no-pause --start-strip 2
-  ```
-- **Print pre-dithered 1-bit line art / pixel art:**
-  ```powershell
-  python poster_print.py --port COM6 image.png --no-dither --no-sharpen --no-autocontrast --gamma 1.0
-  ```
-
----
-
-## 5. Included Scripts
-
-- `poster_print.py` — Main CLI tool for ESC/POS printing, Atkinson dithering, dot-gain gamma, and multi-strip poster slicing.
-- `generate_subterranean.py` — Procedural 1.5 m (`384 × 12000 px`) subterranean cross-section scroll generator.
-- `generate_comic.py` — 10-panel line-art comic strip generator (`384 px` wide).
-- `print_treat.py` — Procedural solvable 23×19 maze generator.
-- `print_chaos.py` — Wolfram Rule 30 cellular automaton generator.
-- `print_fractal.py` — Mandelbrot Seahorse Valley zoom with Atkinson dithering.
-- `print_waves.py` — Generative *Unknown Pleasures*-style pulsar ridge waveforms.
-- `print_truchet.py` — 16×16 Truchet quarter-circle tiles pattern.
-- `print_arcade.py` — Retro 8-bit space arcade scene.
-- `print_receipt.py` / `print_thought.py` / `print_note2.py` — Decorative thermal receipt and note templates.
+### Hardware & Protocol Notes
+- **Virtual COM port:** Pairing `FDT4-0` creates an outgoing `Standard Serial over Bluetooth link (COMx)`. You can also inspect ports via `Get-CimInstance Win32_SerialPort | Select-Object DeviceID, Name, PNPDeviceID`.
+- **Print width:** `384 px` (`48 bytes/row`), using `GS v 0` 1-bit packed raster graphics (`1` = black, `0` = white).
+- **Bottom paper feed:** `FDT4-0` ignores standalone `ESC d n`, so blank `GS v 0` raster rows are sent instead.
+- **Bluetooth SPP stability:** `BAND_HEIGHT = 48` rows, `CHUNK_BYTES = 256` (`0.01 s` delay), `15 s` write timeout, and keeping one persistent serial handle across multi-strip prints prevent buffer overflows and Windows `COMx` reopen errors.
