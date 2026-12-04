@@ -16,11 +16,14 @@ from typing import Any
 
 from PIL import Image
 
+from life_renderer import get_countries, render_life_image
+from movie_renderer import render_movie_souvenir
 from note_renderer import render_note_image
 from printer import (
     DEFAULT_FEED,
     DEFAULT_PORT,
     DOTS_PER_MM,
+    apply_calibration,
     build_funny_test_image,
     build_gradient_image,
     build_margin_ruler_image,
@@ -55,6 +58,15 @@ def _b64_to_bytes(data_url: str) -> bytes:
     else:
         b64 = data_url
     return base64.b64decode(b64)
+
+
+def _apply_cal(img: Image.Image, body: dict[str, Any]) -> Image.Image:
+    cal = body.get("calibration") or {}
+    return apply_calibration(
+        img,
+        margin_left_px=int(cal.get("margin_left_px", 0) or 0),
+        margin_right_px=int(cal.get("margin_right_px", 0) or 0),
+    )
 
 
 class FDT4RequestHandler(BaseHTTPRequestHandler):
@@ -94,6 +106,10 @@ class FDT4RequestHandler(BaseHTTPRequestHandler):
 
         if path == "/api/schedule/default":
             self._send_json({"schedule": get_default_schedule()})
+            return
+
+        if path == "/api/life/countries":
+            self._send_json({"countries": get_countries()})
             return
 
         # Static file serving
@@ -146,7 +162,7 @@ class FDT4RequestHandler(BaseHTTPRequestHandler):
             if path == "/api/schedule/preview":
                 schedule = body.get("schedule") or get_default_schedule()
                 mode = body.get("mode", "full")
-                img = render_packing_ticket(schedule) if mode == "packing" else render_schedule_image(schedule)
+                img = _apply_cal(render_packing_ticket(schedule) if mode == "packing" else render_schedule_image(schedule), body)
                 self._send_json({
                     "image_b64": _img_to_b64(img),
                     "width": img.width,
@@ -161,7 +177,7 @@ class FDT4RequestHandler(BaseHTTPRequestHandler):
                 feed = int(body.get("feed", DEFAULT_FEED))
                 schedule = body.get("schedule") or get_default_schedule()
                 mode = body.get("mode", "full")
-                img = render_packing_ticket(schedule) if mode == "packing" else render_schedule_image(schedule)
+                img = _apply_cal(render_packing_ticket(schedule) if mode == "packing" else render_schedule_image(schedule), body)
                 bands = image_to_escpos_bands(img)
                 send_escpos(port, bands, feed_lines=feed)
                 self._send_json({
@@ -180,6 +196,7 @@ class FDT4RequestHandler(BaseHTTPRequestHandler):
                 autocontrast = bool(body.get("autocontrast", True))
                 markers = bool(body.get("markers", False))
                 cut_labels = bool(body.get("cut_labels", False))
+                label_prefix = str(body.get("label_prefix") or "")
 
                 strip_imgs = prepare_poster_strips(
                     raw,
@@ -191,6 +208,7 @@ class FDT4RequestHandler(BaseHTTPRequestHandler):
                     sharpen=sharpen,
                     autocontrast=autocontrast,
                     cut_labels=cut_labels,
+                    label_prefix=label_prefix,
                 )
                 out_strips = []
                 for idx, s in enumerate(strip_imgs, start=1):
@@ -221,6 +239,7 @@ class FDT4RequestHandler(BaseHTTPRequestHandler):
                 autocontrast = bool(body.get("autocontrast", True))
                 markers = bool(body.get("markers", False))
                 cut_labels = bool(body.get("cut_labels", False))
+                label_prefix = str(body.get("label_prefix") or "")
 
                 strip_imgs = prepare_poster_strips(
                     raw,
@@ -232,6 +251,7 @@ class FDT4RequestHandler(BaseHTTPRequestHandler):
                     sharpen=sharpen,
                     autocontrast=autocontrast,
                     cut_labels=cut_labels,
+                    label_prefix=label_prefix,
                 )
                 printed = print_strips(port, strip_imgs, start_strip=start_strip, feed_lines=feed)
                 self._send_json({
@@ -240,9 +260,109 @@ class FDT4RequestHandler(BaseHTTPRequestHandler):
                 })
                 return
 
+            if path == "/api/poster/queue/print":
+                port = str(body.get("port") or DEFAULT_PORT)
+                feed = int(body.get("feed", DEFAULT_FEED))
+                start_strip = int(body.get("start_strip", 1))
+                queue_items = body.get("items") or []
+                if not isinstance(queue_items, list) or not queue_items:
+                    self._send_json({"error": "Kolejka wydruku jest pusta."}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                all_strips: list[Image.Image] = []
+                for idx_item, item in enumerate(queue_items, start=1):
+                    raw = _b64_to_bytes(str(item.get("image_b64") or ""))
+                    strips_n = int(item.get("strips", 1))
+                    rotate_deg = int(item.get("rotate_deg", 0))
+                    dither = str(item.get("dither", "atkinson"))
+                    gamma = float(item.get("gamma", 1.25))
+                    sharpen = bool(item.get("sharpen", True))
+                    autocontrast = bool(item.get("autocontrast", True))
+                    markers = bool(item.get("markers", False))
+                    cut_labels = bool(item.get("cut_labels", False))
+                    item_name = str(item.get("name") or f"Plik {idx_item}")
+                    label_prefix = str(item.get("label_prefix") or f"#{idx_item} {item_name[:16]}")
+
+                    item_strips = prepare_poster_strips(
+                        raw,
+                        strips=strips_n,
+                        dither_mode=dither,
+                        rotate_deg=rotate_deg,
+                        markers=markers,
+                        gamma=gamma,
+                        sharpen=sharpen,
+                        autocontrast=autocontrast,
+                        cut_labels=cut_labels,
+                        label_prefix=label_prefix,
+                    )
+                    all_strips.extend(item_strips)
+
+                if not all_strips:
+                    self._send_json({"error": "Brak pasków do wydrukowania."}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                printed = print_strips(port, all_strips, start_strip=start_strip, feed_lines=feed)
+                self._send_json({
+                    "ok": True,
+                    "printed": printed,
+                    "total_strips": len(all_strips),
+                    "message": (
+                        f"Wydrukowano {printed} pasków z kolejki "
+                        f"({len(queue_items)} plików, od {start_strip}/{len(all_strips)}) na {port}."
+                    ),
+                })
+                return
+
+            if path == "/api/movie/preview":
+                movie = body.get("movie") or {}
+                raw_img, stats = render_movie_souvenir(movie)
+                is_horiz = stats.get("orientation") == "horizontal"
+                if is_horiz:
+                    print_img = _apply_cal(raw_img.transpose(Image.Transpose.ROTATE_270), body)
+                    preview_img = print_img.transpose(Image.Transpose.ROTATE_90)
+                else:
+                    print_img = _apply_cal(raw_img, body)
+                    preview_img = print_img
+                self._send_json({
+                    "image_b64": _img_to_b64(preview_img),
+                    "width": preview_img.width,
+                    "height": preview_img.height,
+                    "print_width": print_img.width,
+                    "print_height": print_img.height,
+                    "orientation": stats.get("orientation", "horizontal"),
+                    "flow_direction": stats.get("flow_direction", "ltr"),
+                    "length_cm": round(print_img.height / DOTS_PER_MM / 10.0, 1),
+                    "mosaic_length_cm": stats["mosaic_length_cm"],
+                    "columns": stats["columns"],
+                    "rows": stats["rows"],
+                    "thumb_width": stats["thumb_width"],
+                    "thumb_height": stats["thumb_height"],
+                    "frames_used": stats["frames_used"],
+                })
+                return
+
+            if path == "/api/movie/print":
+                port = str(body.get("port") or DEFAULT_PORT)
+                feed = int(body.get("feed", DEFAULT_FEED))
+                movie = body.get("movie") or {}
+                raw_img, stats = render_movie_souvenir(movie)
+                oriented = raw_img.transpose(Image.Transpose.ROTATE_270) if stats.get("orientation") == "horizontal" else raw_img
+                img = _apply_cal(oriented, body)
+                bands = image_to_escpos_bands(img)
+                send_escpos(port, bands, feed_lines=feed)
+                self._send_json({
+                    "ok": True,
+                    "message": (
+                        f"Wydrukowano pamiątkę filmową ({img.width}×{img.height} px, "
+                        f"~{round(img.height / DOTS_PER_MM / 10.0, 1)} cm, "
+                        f"{stats['frames_used']} klatek) na {port}."
+                    ),
+                })
+                return
+
             if path == "/api/note/preview":
                 note = body.get("note") or {}
-                img = render_note_image(note)
+                img = _apply_cal(render_note_image(note), body)
                 self._send_json({
                     "image_b64": _img_to_b64(img),
                     "width": img.width,
@@ -255,12 +375,36 @@ class FDT4RequestHandler(BaseHTTPRequestHandler):
                 port = str(body.get("port") or DEFAULT_PORT)
                 feed = int(body.get("feed", DEFAULT_FEED))
                 note = body.get("note") or {}
-                img = render_note_image(note)
+                img = _apply_cal(render_note_image(note), body)
                 bands = image_to_escpos_bands(img)
                 send_escpos(port, bands, feed_lines=feed)
                 self._send_json({
                     "ok": True,
                     "message": f"Wydrukowano notatkę ({img.width}×{img.height} px, ~{round(img.height / DOTS_PER_MM / 10.0, 1)} cm) na {port}.",
+                })
+                return
+
+            if path == "/api/life/preview":
+                life = body.get("life") or {}
+                img = _apply_cal(render_life_image(life), body)
+                self._send_json({
+                    "image_b64": _img_to_b64(img),
+                    "width": img.width,
+                    "height": img.height,
+                    "length_cm": round(img.height / DOTS_PER_MM / 10.0, 1),
+                })
+                return
+
+            if path == "/api/life/print":
+                port = str(body.get("port") or DEFAULT_PORT)
+                feed = int(body.get("feed", DEFAULT_FEED))
+                life = body.get("life") or {}
+                img = _apply_cal(render_life_image(life), body)
+                bands = image_to_escpos_bands(img)
+                send_escpos(port, bands, feed_lines=feed)
+                self._send_json({
+                    "ok": True,
+                    "message": f"Wydrukowano linię życia ({img.width}×{img.height} px, ~{round(img.height / DOTS_PER_MM / 10.0, 1)} cm) na {port}.",
                 })
                 return
 

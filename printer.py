@@ -256,6 +256,21 @@ def run_ble_diagnostics(name_filter: str = "FDT4") -> dict[str, Any]:
     return asyncio.run(_run_ble_diagnostics_async(name_filter=name_filter))
 
 
+def apply_calibration(img: Image.Image, margin_left_px: int = 0, margin_right_px: int = 0) -> Image.Image:
+    """Fit `img` into `DEFAULT_WIDTH - margin_left_px - margin_right_px` to respect calibrated roll margins."""
+    ml = max(0, min(80, int(margin_left_px)))
+    mr = max(0, min(80, int(margin_right_px)))
+    if ml == 0 and mr == 0:
+        return img
+    inner_w = max(120, img.width - ml - mr)
+    new_h = max(1, round(img.height * (inner_w / img.width)))
+    resample = Image.Resampling.NEAREST if img.mode == "1" else Image.Resampling.LANCZOS
+    resized = img.resize((inner_w, new_h), resample)
+    canvas = Image.new("1", (img.width, new_h), 1)
+    canvas.paste(resized.convert("1"), (ml, 0))
+    return canvas
+
+
 def image_to_escpos_bands(img: Image.Image, band_height: int = BAND_HEIGHT) -> list[bytes]:
     """Convert a 1-bit PIL Image (mode '1') into a list of ESC/POS GS v 0 raster commands."""
     if img.mode != "1":
@@ -424,6 +439,7 @@ def prepare_poster_strips(
     sharpen: bool = True,
     autocontrast: bool = True,
     cut_labels: bool = False,
+    label_prefix: str = "",
 ) -> list[Image.Image]:
     """Load an image, enhance for thermal paper, dither, and slice vertically."""
     if isinstance(source, bytes):
@@ -482,7 +498,11 @@ def prepare_poster_strips(
             ld = ImageDraw.Draw(labeled)
             for dx in range(0, strip_width, 14):
                 ld.line([(dx, target_height + 10), (dx + 7, target_height + 10)], fill=0, width=1)
-            ld.text((strip_width // 2, target_height + 16), f"PASEK {i + 1}/{strips}", fill=0, font=font_cut, anchor="ma")
+            if label_prefix:
+                lbl = f"{label_prefix} • PASEK {i + 1}/{strips}" if strips > 1 else label_prefix
+            else:
+                lbl = f"PASEK {i + 1}/{strips}"
+            ld.text((strip_width // 2, target_height + 16), lbl[:44], fill=0, font=font_cut, anchor="ma")
             strip = labeled
         result.append(strip)
 

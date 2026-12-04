@@ -9,7 +9,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="brand-badge">FDT4</div>
+      <div class="brand-badge"><span class="pos-led"></span>FDT4 POS</div>
       <div>
         <h1>Thermal Print Studio</h1>
         <p class="subtitle">FDT4-0 / FDT4-1 • 384 px (203 DPI) • ESC/POS Bluetooth SPP</p>
@@ -28,19 +28,81 @@
         <input id="feedInput" type="number" min="0" max="15" value="4" style="width: 56px;" />
       </label>
       <button id="testPrintBtn" class="btn btn-secondary">Drukuj test</button>
+      <button id="openCalBtn" class="btn btn-secondary" title="Kalibracja marginesów rolki">Kalibracja</button>
     </div>
   </header>
 
   <div id="toastArea" class="toast-area"></div>
 
-  <nav class="tabs">
-    <button class="tab-btn active" data-tab="schedule">Harmonogram Suplementów / Leków</button>
-    <button class="tab-btn" data-tab="poster">Zdjęcia i Panoramy (Multi-Strip)</button>
-    <button class="tab-btn" data-tab="notes">Notatki tekstowe</button>
-    <button class="tab-btn" data-tab="diagnostics">Diagnostyka i Kalibracja</button>
-  </nav>
+  <!-- FIRST-RUN CALIBRATION MODAL -->
+  <div id="calModal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <h2>Kalibracja drukarki i marginesów</h2>
+      <p class="hint" style="margin-bottom:12px;">
+        Przy pierwszym uruchomieniu warto wykonać wydruk testowy i wydrukować miarkę na pełną szerokość rolki (0–384 px), aby sprawdzić ewentualne przycięcia i ustawić bezpieczne marginesy.
+      </p>
+      <div class="btn-group" style="margin-bottom:14px;">
+        <button id="calTestBtn" class="btn btn-secondary btn-sm">1. Drukuj test</button>
+        <button id="calRulerBtn" class="btn btn-primary btn-sm">2. Drukuj miarkę (0–384 px)</button>
+      </div>
+      <div class="grid-2">
+        <label class="field">
+          <span>Dodatkowy margines lewy (px, 0–40)</span>
+          <input id="calMarginLeft" type="number" min="0" max="40" value="0" />
+        </label>
+        <label class="field">
+          <span>Dodatkowy margines prawy (px, 0–40)</span>
+          <input id="calMarginRight" type="number" min="0" max="40" value="0" />
+        </label>
+      </div>
+      <p id="calInfo" class="hint" style="margin-bottom:14px;">Aktywny obszar zadruku: 384 px (1:1 bez skalowania)</p>
+      <div class="btn-group" style="justify-content:flex-end;">
+        <button id="calSkipBtn" class="btn btn-secondary">Pomiń na razie</button>
+        <button id="calSaveBtn" class="btn btn-primary">Zapisz kalibrację</button>
+      </div>
+    </div>
+  </div>
 
-  <main class="container">
+  <div class="app-shell">
+    <nav class="tabs" aria-label="Tryby drukowania">
+      <button class="tab-btn active" data-tab="schedule" title="Harmonogram suplementów / leków" aria-label="Harmonogram suplementów / leków">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="2"/>
+          <path d="M9 9h6M9 13h6M9 17h4"/>
+        </svg>
+      </button>
+      <button class="tab-btn" data-tab="poster" title="Zdjęcia i panoramy (kolejka)" aria-label="Zdjęcia i panoramy (kolejka)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2"/>
+          <circle cx="8.5" cy="10" r="1.5"/>
+          <path d="M21 15l-5-5L5 19"/>
+        </svg>
+      </button>
+      <button class="tab-btn" data-tab="movie" title="Film — pamiątka i mozaika" aria-label="Film — pamiątka i mozaika">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2"/>
+          <path d="M7 4v16M17 4v16M3 8h4M3 12h18M3 16h4M17 8h4M17 16h4"/>
+        </svg>
+      </button>
+      <button class="tab-btn" data-tab="notes" title="Notatki tekstowe" aria-label="Notatki tekstowe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21V3z"/>
+          <path d="M9 8h6M9 12h6M9 16h4"/>
+        </svg>
+      </button>
+      <button class="tab-btn" data-tab="life" title="Wizualizacja życia" aria-label="Wizualizacja życia">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12h4l2.5-6 3 12 2.5-6H20"/>
+        </svg>
+      </button>
+      <button class="tab-btn" data-tab="diagnostics" title="Diagnostyka i kalibracja" aria-label="Diagnostyka i kalibracja">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>
+        </svg>
+      </button>
+    </nav>
+
+    <main class="container">
     <!-- TAB 1: SCHEDULE -->
     <section id="tab-schedule" class="tab-panel active">
       <div class="split-layout">
@@ -123,38 +185,65 @@
       </div>
     </section>
 
-    <!-- TAB 2: POSTER / PANORAMA -->
+    <!-- TAB 2: POSTER / PANORAMA QUEUE -->
     <section id="tab-poster" class="tab-panel">
       <div class="split-layout">
         <div class="editor-col">
           <div class="card">
-            <h2>1. Wybierz zdjęcie lub panoramę</h2>
-            <div id="dropZone" class="drop-zone">
-              <p>Przeciągnij obraz tutaj lub kliknij, aby wybrać plik (JPG, PNG, WEBP, BMP)</p>
-              <input id="posterFileInput" type="file" accept="image/*" hidden />
+            <div class="card-head">
+              <h2>1. Dodaj zdjęcia lub panoramy do kolejki</h2>
+              <div class="btn-group">
+                <button id="addMorePosterBtn" type="button" class="btn btn-secondary btn-sm">+ Dodaj pliki</button>
+                <button id="clearPosterQueueBtn" type="button" class="btn btn-danger btn-sm" disabled>Wyczyść kolejkę</button>
+              </div>
             </div>
-            <p id="posterFileInfo" class="hint" style="margin-top: 8px;"></p>
+            <div id="dropZone" class="drop-zone">
+              <p>Przeciągnij jeden lub wiele obrazów tutaj albo kliknij, aby dodać do kolejki (JPG, PNG, WEBP, BMP)</p>
+              <input id="posterFileInput" type="file" accept="image/*" multiple hidden />
+            </div>
+            <p id="posterFileInfo" class="hint" style="margin-top: 8px;">Kolejka jest pusta. Dodaj zdjęcia — każde może mieć własne ustawienia.</p>
           </div>
 
           <div class="card">
-            <h2>2. Ustawienia druku i podziału</h2>
-            <div class="grid-2">
-              <label class="field">
-                <span>Liczba pasków (szerokość = N × 48 mm)</span>
-                <input id="posterStrips" type="number" min="1" max="12" value="3" />
+            <div class="card-head">
+              <h2>2. Kolejka wydruku (kolejność na pasku)</h2>
+              <span id="posterQueueCount" class="hint">0 plików</span>
+            </div>
+            <div id="posterQueueList" class="queue-list">
+              <p class="hint">Brak plików w kolejce.</p>
+            </div>
+          </div>
+
+          <div id="posterParamsCard" class="card">
+            <div class="card-head">
+              <div>
+                <h2>3. Parametry wybranego pliku</h2>
+                <span id="posterSelectedLabel" class="hint">Wybierz plik z kolejki powyżej</span>
+              </div>
+              <button id="applyPosterToAllBtn" type="button" class="btn btn-secondary btn-sm" disabled title="Kopiuj ustawienia wybranego pliku na całą kolejkę">Zastosuj do wszystkich</button>
+            </div>
+
+            <div class="grid-2" style="align-items: center;">
+              <label class="checkbox-field">
+                <input id="posterIsPanorama" type="checkbox" />
+                <span>Tryb panoramy (wiele pasków)</span>
               </label>
+              <label class="field" style="margin:0;">
+                <span>Liczba pasków (szer. = N × 48 mm)</span>
+                <input id="posterStrips" type="number" min="1" max="12" value="1" />
+              </label>
+            </div>
+
+            <div class="grid-2" style="margin-top: 10px;">
               <label class="field">
                 <span>Obrót obrazu</span>
                 <select id="posterRotate">
-                  <option value="0">0° (bez obrotu)</option>
-                  <option value="90" selected>90° (pozioma panorama)</option>
+                  <option value="0" selected>0° (bez obrotu)</option>
+                  <option value="90">90° (pozioma panorama)</option>
                   <option value="180">180°</option>
                   <option value="270">270°</option>
                 </select>
               </label>
-            </div>
-
-            <div class="grid-2">
               <label class="field">
                 <span>Algorytm ditheringu</span>
                 <select id="posterDither">
@@ -163,11 +252,12 @@
                   <option value="none">Brak (czysty 1-bit / grafika)</option>
                 </select>
               </label>
-              <label class="field">
-                <span>Gamma (jasność półtonów): <strong id="gammaVal">1.25</strong></span>
-                <input id="posterGamma" type="range" min="0.7" max="2.0" step="0.05" value="1.25" />
-              </label>
             </div>
+
+            <label class="field">
+              <span>Gamma (jasność półtonów): <strong id="gammaVal">1.25</strong></span>
+              <input id="posterGamma" type="range" min="0.7" max="2.0" step="0.05" value="1.25" />
+            </label>
 
             <div class="checkbox-grid">
               <label class="checkbox-field">
@@ -179,19 +269,19 @@
                 <span>Auto-kontrast</span>
               </label>
               <label class="checkbox-field">
-                <input id="posterMarkers" type="checkbox" checked />
+                <input id="posterMarkers" type="checkbox" />
                 <span>Znaczniki wyrównania w rogach</span>
               </label>
               <label class="checkbox-field">
                 <input id="posterCutLabels" type="checkbox" checked />
-                <span>Linia cięcia i numer paska</span>
+                <span>Linia cięcia i etykieta paska</span>
               </label>
             </div>
 
             <div class="grid-2" style="margin-top: 12px;">
               <label class="field">
-                <span>Zacznij druk od paska nr</span>
-                <input id="posterStartStrip" type="number" min="1" max="12" value="1" />
+                <span>Zacznij druk kolejki od paska nr</span>
+                <input id="posterStartStrip" type="number" min="1" max="200" value="1" />
               </label>
               <div class="field" style="justify-content: flex-end;">
                 <button id="renderPosterBtn" class="btn btn-secondary">Przelicz podgląd</button>
@@ -204,15 +294,253 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <h2>Podgląd pasków</h2>
-                <span id="posterMeta" class="hint">Wgraj obraz, aby zobaczyć paski</span>
+                <h2>Podgląd kolejki na pasku</h2>
+                <span id="posterMeta" class="hint">Dodaj obrazy, aby ułożyły się w kolejności wydruku</span>
               </div>
               <div class="btn-group">
-                <button id="downloadStripsBtn" class="btn btn-secondary btn-sm" disabled>Pobierz paski PNG</button>
-                <button id="printPosterBtn" class="btn btn-primary btn-sm" disabled>Drukuj panoramę</button>
+                <button id="downloadStripsBtn" class="btn btn-secondary btn-sm" disabled>Pobierz PNG</button>
+                <button id="printSelectedPosterBtn" class="btn btn-secondary btn-sm" disabled>Drukuj wybrany</button>
+                <button id="printPosterBtn" class="btn btn-primary btn-sm" disabled>Drukuj kolejkę</button>
               </div>
             </div>
-            <div id="posterStripsGrid" class="strips-grid"></div>
+
+            <div class="queue-strip-toolbar">
+              <span class="hint">Kolejność na taśmie (kliknij, aby edytować; przeciągnij lub użyj strzałek):</span>
+              <div class="btn-group">
+                <button id="posterViewRollBtn" type="button" class="btn btn-secondary btn-sm active-toggle">Taśma ciągła (kolejność)</button>
+                <button id="posterViewGridBtn" type="button" class="btn btn-secondary btn-sm">Siatka pasków</button>
+              </div>
+            </div>
+
+            <div id="posterQueueStripBar" class="queue-strip-bar"></div>
+            <div id="posterStripsGrid" class="strips-grid strips-roll-mode"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MOVIE SOUVENIR / TIMELINE MOSAIC -->
+    <section id="tab-movie" class="tab-panel">
+      <div class="split-layout">
+        <div class="editor-col">
+          <div class="card">
+            <h2>1. Materiał filmowy i wyciąganie klatek</h2>
+            <div id="movieDropZone" class="drop-zone">
+              <p>Przeciągnij plik wideo tutaj lub kliknij, aby wybrać film (MP4, WebM, MOV, MKV)</p>
+              <input id="movieFileInput" type="file" accept="video/*,.mp4,.mkv,.webm,.mov,.m4v,.avi" hidden />
+            </div>
+            <p id="movieVideoInfo" class="hint" style="margin-top: 8px;">Nie wybrano pliku wideo.</p>
+
+            <div id="movieExtractProgressWrap" class="extract-progress-wrap" hidden>
+              <div class="extract-progress-head">
+                <span id="movieExtractStatus">Przygotowanie...</span>
+                <button id="movieCancelExtractBtn" type="button" class="btn btn-danger btn-sm">Anuluj</button>
+              </div>
+              <div class="progress-track">
+                <div id="movieExtractBar" class="progress-fill" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <div class="grid-3" style="margin-top: 12px;">
+              <label class="field">
+                <span>Klatki na 1h filmu</span>
+                <input id="movieFramesPerHour" type="number" min="20" max="600" step="10" value="200" />
+              </label>
+              <label class="field">
+                <span>Liczba klatek (łącznie)</span>
+                <input id="movieTargetFrames" type="number" min="4" max="800" step="1" value="200" />
+              </label>
+              <label class="field">
+                <span>Skala na rolce (cm / 1h)</span>
+                <input id="movieCmPerHour" type="number" min="2" max="40" step="0.5" value="10" />
+              </label>
+            </div>
+
+            <div class="card-head" style="margin-top: 6px; margin-bottom: 0; align-items: center;">
+              <label class="checkbox-field">
+                <input id="movieSkipBlack" type="checkbox" checked />
+                <span>Pomijaj czarne klatki (fade-out)</span>
+              </label>
+              <button id="movieExtractBtn" type="button" class="btn btn-primary btn-sm" disabled>Wyciągnij klatki z filmu</button>
+            </div>
+          </div>
+
+          <div id="movieFramesEditorCard" class="card" hidden>
+            <div class="card-head">
+              <div>
+                <h2>Edycja klatek (usuń czołówkę / napisy)</h2>
+                <span id="movieFramesEditorMeta" class="hint">0 klatek</span>
+              </div>
+              <div class="btn-group">
+                <button id="movieTrimFirstBtn" type="button" class="btn btn-secondary btn-sm" title="Usuń pierwszą klatkę">−1 początek</button>
+                <button id="movieTrimLastBtn" type="button" class="btn btn-secondary btn-sm" title="Usuń ostatnią klatkę">−1 koniec</button>
+                <button id="movieRestoreFramesBtn" type="button" class="btn btn-secondary btn-sm" disabled>Przywróć</button>
+              </div>
+            </div>
+            <div id="movieFramesGrid" class="movie-frames-grid"></div>
+          </div>
+
+          <div class="card">
+            <h2>2. Pamiątka z seansu — dane i plakat / kinówka</h2>
+            <div class="grid-2">
+              <label class="field">
+                <span>Tytuł filmu</span>
+                <input id="movieTitle" type="text" placeholder="Np. Skazani na Shawshank" />
+              </label>
+              <label class="field">
+                <span>Tytuł oryginału</span>
+                <input id="movieOrigTitle" type="text" placeholder="Np. The Shawshank Redemption" />
+              </label>
+            </div>
+            <div class="grid-3">
+              <label class="field">
+                <span>Rok produkcji</span>
+                <input id="movieYear" type="text" placeholder="1994" />
+              </label>
+              <label class="field">
+                <span>Reżyser</span>
+                <input id="movieDirector" type="text" placeholder="Frank Darabont" />
+              </label>
+              <label class="field">
+                <span>Data seansu (opcj.)</span>
+                <input id="movieWatchDate" type="text" placeholder="2026-12-02" />
+              </label>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span>Notatka / ocena (opcjonalnie)</span>
+                <input id="movieNote" type="text" placeholder="Np. ★★★★★ 9/10 • Kino Muranów" />
+              </label>
+              <label class="field">
+                <span>Układ nagłówka / pamiątki</span>
+                <select id="movieHeaderStyle">
+                  <option value="ticket" selected>Styl „Kinówka” (bilet kinowy)</option>
+                  <option value="side_by_side">Plakat obok opisu</option>
+                  <option value="poster_top">Duży plakat nad opisem</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="movie-poster-row">
+              <div id="moviePosterDrop" class="drop-zone drop-zone-compact">
+                <span>Kliknij lub upuść plakat / grafikę kinówki (opcjonalnie)</span>
+                <input id="moviePosterInput" type="file" accept="image/*" hidden />
+              </div>
+              <div id="moviePosterThumbWrap" class="movie-poster-thumb-wrap" hidden>
+                <img id="moviePosterThumb" alt="Miniatura plakatu" />
+                <button id="movieRemovePosterBtn" type="button" class="btn btn-danger btn-sm">Usuń</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>3. Orientacja, przebieg i wielkość klatek</h2>
+            <div class="grid-3">
+              <label class="field">
+                <span>Orientacja całego układu</span>
+                <select id="movieLayoutOrientation">
+                  <option value="horizontal" selected>Pozioma (wzdłuż rolki — domyślna)</option>
+                  <option value="vertical">Pionowa (szerokość 48 mm)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Przebieg klatek (oś czasu)</span>
+                <select id="movieFlowDirection">
+                  <option value="ltr" selected>Od lewej do prawej</option>
+                  <option value="ttb">Od góry do dołu</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Orientacja / obrót klatek</span>
+                <select id="movieFrameRotate">
+                  <option value="0" selected>Naturalna (0° — poziomo)</option>
+                  <option value="90">Obrót klatek 90°</option>
+                  <option value="180">Obrót klatek 180°</option>
+                  <option value="270">Obrót klatek 270°</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="grid-2">
+              <label class="field">
+                <span>Wielkość klatek (pasów w przekroju)</span>
+                <select id="movieColumns">
+                  <option value="auto" selected>Auto (dopasuj do skali cm/1h)</option>
+                  <option value="3">3 (bardzo duże)</option>
+                  <option value="4">4 (duże)</option>
+                  <option value="5">5</option>
+                  <option value="6">6 (średnie)</option>
+                  <option value="8">8 (małe)</option>
+                  <option value="10">10 (standard poziomy ~10 cm/h)</option>
+                  <option value="12">12 (gęste ~10 cm/h)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Odstęp między klatkami (px)</span>
+                <select id="movieGap">
+                  <option value="1">1 px</option>
+                  <option value="2" selected>2 px (standard)</option>
+                  <option value="3">3 px</option>
+                  <option value="4">4 px</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="grid-2">
+              <label class="field">
+                <span>Algorytm ditheringu</span>
+                <select id="movieDither">
+                  <option value="atkinson" selected>Atkinson (najlepszy do kadrów)</option>
+                  <option value="floyd">Floyd-Steinberg</option>
+                  <option value="none">Progowanie 1-bit</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Gamma: <strong id="movieGammaVal">1.25</strong></span>
+                <input id="movieGamma" type="range" min="0.7" max="2.0" step="0.05" value="1.25" />
+              </label>
+            </div>
+
+            <div class="checkbox-grid">
+              <label class="checkbox-field">
+                <input id="movieFitScale" type="checkbox" checked />
+                <span>Dopasuj mozaikę do skali cm/1h</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="movieShowTimeline" type="checkbox" checked />
+                <span>Pokaż oś czasu (0:00 → koniec)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="movieSprockets" type="checkbox" checked />
+                <span>Perforacja taśmy filmowej</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="movieSharpen" type="checkbox" checked />
+                <span>Wyostrzanie (UnsharpMask)</span>
+              </label>
+              <label class="checkbox-field">
+                <input id="movieAutocontrast" type="checkbox" checked />
+                <span>Auto-kontrast</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="preview-col">
+          <div class="card sticky-preview">
+            <div class="card-head">
+              <div>
+                <h2>Podgląd pamiątki filmowej</h2>
+                <span id="movieMeta" class="hint">384 px • — cm</span>
+              </div>
+              <div class="btn-group">
+                <button id="downloadMoviePngBtn" class="btn btn-secondary btn-sm">Pobierz PNG</button>
+                <button id="printMovieBtn" class="btn btn-primary btn-sm">Drukuj pamiątkę</button>
+              </div>
+            </div>
+            <div id="moviePreviewWrap" class="thermal-paper-wrap horizontal-wrap">
+              <img id="moviePreviewImg" class="thermal-img thermal-img-horizontal" alt="Podgląd pamiątki filmowej" />
+            </div>
           </div>
         </div>
       </div>
@@ -297,7 +625,100 @@
       </div>
     </section>
 
-    <!-- TAB 4: DIAGNOSTICS & CALIBRATION -->
+    <!-- TAB 4: LIFE VISUALIZATION -->
+    <section id="tab-life" class="tab-panel">
+      <div class="split-layout">
+        <div class="editor-col">
+          <div class="card">
+            <h2>Twoje dane</h2>
+            <div class="grid-2">
+              <label class="field">
+                <span>Imię</span>
+                <input id="lifeName" type="text" value="Jan" placeholder="Twoje imię" />
+              </label>
+              <label class="field">
+                <span>Data urodzin (DD / MM / YYYY)</span>
+                <div class="date-split" id="lifeBirthSplit">
+                  <input type="text" inputmode="numeric" maxlength="2" class="ds-dd" placeholder="DD" value="15" />
+                  <input type="text" inputmode="numeric" maxlength="2" class="ds-mm" placeholder="MM" value="05" />
+                  <input type="text" inputmode="numeric" maxlength="4" class="ds-yyyy" placeholder="YYYY" value="1995" />
+                  <button type="button" class="btn btn-secondary btn-sm date-pick-btn ds-pick" title="Wybierz z kalendarza">📅</button>
+                  <input type="date" class="native-date-hidden ds-native" tabindex="-1" />
+                </div>
+              </label>
+            </div>
+            <div class="grid-2">
+              <label class="field">
+                <span>Kraj zamieszkania</span>
+                <select id="lifeCountry"></select>
+              </label>
+              <label class="field">
+                <span>Płeć (do szacowanej długości życia)</span>
+                <select id="lifeSex">
+                  <option value="M" selected>Mężczyzna</option>
+                  <option value="F">Kobieta</option>
+                  <option value="O">Średnia</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>Wariant osi życia</span>
+              <select id="lifeVariant">
+                <option value="tree_to_galaxy" selected>Od drzewa (jasno) do galaktyki (czerń)</option>
+                <option value="galaxy_to_tree">Od galaktyki (czerń) do drzewa (jasno)</option>
+              </select>
+            </label>
+            <p id="lifeExpectancyInfo" class="hint"></p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Wydarzenia życiowe (punkty)</h2>
+              <div class="btn-group">
+                <button id="sortLifeEventsBtn" class="btn btn-secondary btn-sm">Sortuj chronologicznie</button>
+                <button id="addLifeEventBtn" class="btn btn-primary btn-sm">+ Dodaj wydarzenie</button>
+              </div>
+            </div>
+            <p class="hint" style="margin-bottom:8px;">Szybkie dodawanie:</p>
+            <div id="lifePresets" class="btn-group" style="margin-bottom:12px;"></div>
+            <div id="lifeEventsContainer"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Zakresy czasu (okresy)</h2>
+              <div class="btn-group">
+                <button id="sortLifeRangesBtn" class="btn btn-secondary btn-sm">Sortuj chronologicznie</button>
+                <button id="addLifeRangeBtn" class="btn btn-primary btn-sm">+ Dodaj zakres</button>
+              </div>
+            </div>
+            <p class="hint" style="margin-bottom:8px;">Klamry czasu trwania na osi (np. szkoła, studia, praca):</p>
+            <div id="lifeRangePresets" class="btn-group" style="margin-bottom:12px;"></div>
+            <div id="lifeRangesContainer"></div>
+          </div>
+        </div>
+
+        <div class="preview-col">
+          <div class="card sticky-preview">
+            <div class="card-head">
+              <div>
+                <h2>Podgląd linii życia</h2>
+                <span id="lifeMeta" class="hint">384 px • — cm</span>
+              </div>
+              <div class="btn-group">
+                <button id="downloadLifePngBtn" class="btn btn-secondary btn-sm">Pobierz PNG</button>
+                <button id="printLifeBtn" class="btn btn-primary btn-sm">Drukuj linię życia</button>
+              </div>
+            </div>
+            <div class="thermal-paper-wrap">
+              <img id="lifePreviewImg" class="thermal-img" alt="Wizualizacja życia" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: DIAGNOSTICS & CALIBRATION -->
     <section id="tab-diagnostics" class="tab-panel">
       <div class="split-layout">
         <div class="editor-col">
@@ -366,7 +787,8 @@
         </div>
       </div>
     </section>
-  </main>
+    </main>
+  </div>
 
   <script src="/app.js"></script>
 </body>

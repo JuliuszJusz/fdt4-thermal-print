@@ -30,6 +30,7 @@ def get_default_schedule() -> dict[str, Any]:
                 "items": [
                     {
                         "name": "Witamina D3 2000 j.m.",
+                        "time": "08:00",
                         "note": "",
                         "dose": 1,
                         "unit": "kaps.",
@@ -37,6 +38,7 @@ def get_default_schedule() -> dict[str, Any]:
                     },
                     {
                         "name": "Omega-3",
+                        "time": "08:00",
                         "note": "",
                         "dose": 1,
                         "unit": "kaps.",
@@ -50,6 +52,7 @@ def get_default_schedule() -> dict[str, Any]:
                 "items": [
                     {
                         "name": "Witamina C 500 mg",
+                        "time": "14:00",
                         "note": "opcjonalnie w dni zwiększonego wysiłku",
                         "dose": 1,
                         "unit": "tabl.",
@@ -63,6 +66,7 @@ def get_default_schedule() -> dict[str, Any]:
                 "items": [
                     {
                         "name": "Magnez (cytrynian)",
+                        "time": "21:00",
                         "note": "",
                         "dose": 1,
                         "unit": "tabl.",
@@ -247,11 +251,13 @@ def _draw_schedule(schedule: dict[str, Any], width: int, draw: ImageDraw.ImageDr
 
         for item_idx, item in enumerate(items):
             name = (item.get("name") or "").strip()
+            item_time = (item.get("time") or "").strip()
             note = (item.get("note") or "").strip()
             day_states = list(item.get("days") or [])
 
-            if name:
-                for line in _wrap_text(draw, name, font_item, width - 2 * pad - 8):
+            display_name = f"[{item_time}] {name}" if item_time and name else (item_time or name)
+            if display_name:
+                for line in _wrap_text(draw, display_name, font_item, width - 2 * pad - 8):
                     draw.text((pad + 6, y), line, fill=0, font=font_item)
                     y += 18
             if note:
@@ -260,7 +266,7 @@ def _draw_schedule(schedule: dict[str, Any], width: int, draw: ImageDraw.ImageDr
                     y += 16
 
             y += 2
-            box_size = 22
+            box_size = 24
             half = box_size // 2
             for d_idx in range(num_days):
                 state = day_states[d_idx] if d_idx < len(day_states) else "off"
@@ -268,10 +274,15 @@ def _draw_schedule(schedule: dict[str, Any], width: int, draw: ImageDraw.ImageDr
                 bx0, by0, bx1, by1 = cx - half, y, cx + half, y + box_size
                 if state == "required":
                     draw.rectangle([bx0, by0, bx1, by1], outline=0, width=2)
+                    # Bold check mark inside box
+                    draw.line([(cx - 6, y + half + 1), (cx - 1, y + half + 6), (cx + 7, y + half - 6)], fill=0, width=3)
                 elif state == "optional":
                     _draw_dashed_rect(draw, (bx0, by0, bx1, by1), dash=4, gap=3)
+                    draw.text((cx, y + half), "?", fill=0, font=font_days, anchor="mm")
                 else:
-                    draw.line([(cx - 5, y + half), (cx + 5, y + half)], fill=0, width=2)
+                    # Clear X mark for "do not take"
+                    draw.line([(cx - 6, y + 6), (cx + 6, y + box_size - 6)], fill=0, width=2)
+                    draw.line([(cx - 6, y + box_size - 6), (cx + 6, y + 6)], fill=0, width=2)
             y += box_size + 7
 
             if item_idx < len(items) - 1:
@@ -281,12 +292,20 @@ def _draw_schedule(schedule: dict[str, Any], width: int, draw: ImageDraw.ImageDr
     y += 4
     draw.line([(pad, y), (width - pad, y)], fill=0, width=1)
     y += 8
+    # Legend: [✓] tak   [?] opc.   X nie
     draw.rectangle([pad + 4, y, pad + 18, y + 14], outline=0, width=2)
-    draw.text((pad + 24, y), "zalecany dzień", fill=0, font=font_small)
+    draw.line([(pad + 7, y + 7), (pad + 10, y + 11), (pad + 15, y + 4)], fill=0, width=2)
+    draw.text((pad + 23, y), "przyjmuj", fill=0, font=font_small)
 
-    mid_x = width // 2 - 4
-    _draw_dashed_rect(draw, (mid_x, y, mid_x + 14, y + 14), dash=3, gap=2)
-    draw.text((mid_x + 20, y), "dzień opcjonalny", fill=0, font=font_small)
+    opt_x = pad + 108
+    _draw_dashed_rect(draw, (opt_x, y, opt_x + 14, y + 14), dash=3, gap=2)
+    draw.text((opt_x + 7, y + 7), "?", fill=0, font=font_small, anchor="mm")
+    draw.text((opt_x + 19, y), "opcjonalnie", fill=0, font=font_small)
+
+    no_x = pad + 238
+    draw.line([(no_x, y + 2), (no_x + 10, y + 12)], fill=0, width=2)
+    draw.line([(no_x, y + 12), (no_x + 10, y + 2)], fill=0, width=2)
+    draw.text((no_x + 16, y), "nie", fill=0, font=font_small)
     y += 22
 
     notes_title = (schedule.get("notes_title") or "").strip()
